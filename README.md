@@ -14,7 +14,7 @@ Each role (researcher, writer, reviewer, etc.) acts as a specialized Japanese ed
 
 **Two versions included:**
 - `classic/CLAUDE.md` — paste into Claude.ai and start immediately, no setup needed
-- `roles/` + `CLAUDE.md` — full multi-agent pipeline for Claude Code
+- `roles/` + `CLAUDE.md` — full multi-agent pipeline for Claude Code. Run `/tataki` to start the article workflow (style-spec → v1 → review → v2 → review2). `.claude/agents/` links to `roles/`, so writer / reviewer can be called by name.
 
 > ⚠️ α release. writer / reviewer / transcriber are production-tested. Issues & PRs welcome.
 
@@ -70,11 +70,13 @@ writer（本文執筆 → v1）
 reviewer（発言照合・🔴/🟡A/🟡B/🟢で分類）
   ↓
 writer（修正 → v2・v1は残置）
-  ↓ ★ここでユーザーに1回だけ報告
-reviewer（再チェック・ユーザーが求めたときだけ）
   ↓
+reviewer2（再チェック・既定で回す。v2 には書き込まず {base}-review2.md に出す）
+  ↓ ★ここでユーザーに1回だけ報告 → ユーザーが v2 を直接仕上げ
 editor（最終調整・納品前確認）
 ```
+
+この流れは `/tataki` コマンド（`.claude/commands/tataki.md`）で起動する。
 
 別ライン：`interviewer`（自己インタビュー・暗黙知の顕在化）
 エッセイ：`interviewer`（不格好を掘る）→ `essayist`（地声で一稿→AIは構成のみ）→ `prompts/essay-review-personas.md`（2ペルソナ・クロスAIレビュー）→ `publisher`
@@ -89,8 +91,12 @@ editor（最終調整・納品前確認）
 ```
 ai-editorial-os/
 ├── CLAUDE.md              ← オーケストレーター（Claude Codeが自動読み込み）
+├── .claude/
+│   ├── commands/tataki.md ← 記事制作の段取り（/tataki で起動）
+│   └── agents/            ← roles/ へのリンク（writer・reviewer などを名前で呼べる）
 ├── classic/
 │   └── CLAUDE.md          ← Classic版（Claude.ai用・コピペして使う）
+├── docs/not-included.md  ← 社内では使っているが公開版に入れていない道具の一覧
 ├── roles/                 ← ロール別ルール定義
 │   ├── researcher.md
 │   ├── planner.md         ← 取材設計・質問票
@@ -118,7 +124,10 @@ ai-editorial-os/
 └── scripts/
     ├── transcribe.py      ← 文字起こしスクリプト（AmiVoice + AWS Transcribe、末尾に🔎要確認リスト）
     ├── draftcheck.py      ← ドラフトの字数・引用率・冗長重複の機械検査
-    └── quote_attrib_check.py ← カギ括弧の発言の帰属・未解決【要確認】の検査
+    ├── quote_attrib_check.py ← カギ括弧の発言の帰属・未解決【要確認】の検査
+    ├── quote_source_list.py ← v2 のかぎ括弧ごとに文字起こしの原文・話者・時刻を並べる（引用の原文リスト）
+    ├── source_viewer.py   ← 事実確認用の HTML（ソース一覧・方針・原稿を段落ごとに出典とつなぐ）
+    └── docx_props.py      ← docx の作成者・コメント・日付を整える（macOS では利用者のフルネームを作成者に入れる）
 ```
 
 ---
@@ -130,7 +139,27 @@ ai-editorial-os/
 1. `classic/CLAUDE.md` を開く
 2. 全文をコピー
 3. Claude.ai のチャットに貼り付けて送信
-4. 「文字起こしをもとに記事を書いて」など、そのまま指示する
+4. 続けて4つの材料を渡す：①資料（会社・製品の資料、質問票）②構成案（媒体の決まり・字数・見出しの数。なければ「おまかせ」）③見本（その媒体の過去記事。なければ省いてよい。形だけ見せたいときは `presets/narrative-a/samples/sample.txt` などを渡す）④文字起こし
+5. 型と文体を一言添える。例：「ナラティブ・記者は常体／引用は敬体で」「Q&A・すべて敬体で」（型はナラティブ・Q&A・講演レポート・パネルの4つ）
+6. AI が足りない設定だけを聞き、構成案を出す → OK を出すと本文を一度に書く（1万字くらいまで）→ 直す所を🔴・🟡A・🟡B・🟢に分けて出す
+
+ChatGPT や Gemini などほかのチャットでも使える。
+
+#### 確かめたモデルと設定（2026年12月）
+
+同じ材料（約65分のインタビューの文字起こし・本人の書面・構成案）で、本文4,000〜5,000字のナラティブ記事を書かせて比べた。
+
+| チャット | 設定 | 結果 |
+|--|--|--|
+| Claude.ai | Opus 5.5・エフォート「中」 | ◎ かぎ括弧の中がいちばん正確。読み直しで、自分が足した語を🔴として拾えた |
+| ChatGPT | 思考量「高」 | ○ 引用はほぼ発言どおり。ただし直しの段で Web を調べ、材料にない事実（日付など）を足すことがある |
+| Gemini | 「詳細な分析」・思考レベル「標準」 | ○ 引用はおおむね発言どおり。締めの言い換えが大きい・様子の描写（「照れながら」など）を足すことがある |
+| Gemini | 「日々の暮らしをサポート」・思考レベル「低」 | × かぎ括弧の中に、言っていない言葉が入った。材料にない事実（地名・人物の影響など）も足した。読み直しでは🔴0件 |
+
+- **推奨は Claude.ai。** ほかのチャットでは、いちばん上か、それに近い設定（Gemini なら「詳細な分析」）で使う
+- **軽いモデル・軽いモードでは使わない。** かぎ括弧の中に言っていない言葉が入りやすく、読み直しでも見つからない
+- **どのチャットでも、かぎ括弧の中は自分で文字起こしと照らし合わせる。** 読み直しの「🔴なし」をそのまま信じない
+- 直しを頼むときは「材料にない事実を足さない（Web で調べて書き足さない）」と添えると、外の情報が混ざりにくい
 
 ### Pipeline版（Claude Code）
 
@@ -145,6 +174,8 @@ cd ai-editorial-os
 
 このフォルダ内で Claude Code を起動すれば `CLAUDE.md` が自動読み込みされる。
 
+`.claude/agents/` の各ファイルは `roles/` へのシンボリックリンク。Windows などでリンクが使えない場合は、`roles/*.md` を `.claude/agents/` にコピーして使う（ルールの正本は `roles/`）。
+
 ```bash
 claude
 ```
@@ -156,6 +187,8 @@ export AMIVOICE_API_KEY="your_amivoice_api_key"
 export TRANSCRIBE_S3_BUCKET="your-s3-bucket-name"
 export AWS_REGION="ap-northeast-1"
 ```
+
+> ⚠️ **データは外部に送られます。** `transcribe.py` は外部の音声認識APIを使うため、音声を AmiVoice と AWS（S3・Transcribe）に送ります。整える工程（クレンジング）では、文字起こしと参照資料を AWS（Amazon Bedrock 経由の Claude）に送ります。取材先との契約で外部への持ち出しに条件がある素材は、使う前に確かめてください。
 
 AmiVoice API キー取得：https://acp.amivoice.com/  
 AWS S3 バケットは事前に作成しておく（AWS Transcribe の一時保存用）。  
@@ -173,7 +206,10 @@ pip install -r requirements.txt
 ## 使い方
 
 ```
-# リサーチ（Playwright MCP が必要）
+# 記事制作を通しで（いちばんよく使う）
+/tataki
+
+# リサーチ
 「〇〇株式会社の取材前リサーチをして」
 
 # 文字起こし
@@ -205,16 +241,18 @@ cp -r presets/_template presets/your-media-name
 ## 動作環境
 
 - [Claude Code](https://docs.anthropic.com/ja/docs/claude-code/overview)（Anthropic）
-- Python 3.9 以上（文字起こしスクリプトを使う場合）
+- Python 3.10 以上（scripts/ を使う場合。3.9 では boto3 が脆弱な urllib3 1.26 に固定されるため）
 - AmiVoice API アカウント（日本語文字起こしを使う場合）
 - AWS アカウント・S3バケット（英語文字起こしを使う場合）
-- [Playwright MCP](https://github.com/microsoft/playwright-mcp)（researcher ロールでWebリサーチを行う場合）
+- ブラウザ操作の道具（任意。researcher は WebSearch／WebFetch で調べ、取れないページだけブラウザで読む）
 
 ---
 
 ## α版について
 
-> writer / reviewer / transcriber / planner / editor による記事制作ループは実運用済み（v1→v2 ドラフト分離・🔴/🟡A/🟡B/🟢 の4段階分類運用）。scheduler / recap による日次管理も動作確認済み。interviewer は連載・エッセイ・KB執筆向けの自己インタビュー担当として新規追加。essayist は個人エッセイ（悩み共有型）の執筆担当として新規追加（クロスレビュー用の `prompts/essay-review-personas.md` を同梱）。researcher は環境依存あり（Playwright MCP）。
+> writer / reviewer / transcriber / planner / editor による記事制作ループは実運用済み（v1→v2 ドラフト分離・🔴/🟡A/🟡B/🟢 の4段階分類運用）。scheduler / recap による日次管理も動作確認済み。interviewer は連載・エッセイ・KB執筆向けの自己インタビュー担当として新規追加。essayist は個人エッセイ（悩み共有型）の執筆担当として新規追加（クロスレビュー用の `prompts/essay-review-personas.md` を同梱）。researcher は WebSearch／WebFetch で動く（取れないページだけブラウザ操作の道具があれば使う）。
+>
+> 2026年12月版：CLAUDE.md を短くし、記事制作の段取りを `/tataki`（`.claude/commands/tataki.md`）に移した。reviewer2 を既定に。`.claude/agents/` に roles へのリンクを置いた。社内で使っていて公開版に入れていない道具は `docs/not-included.md` に一覧がある。
 >
 > Issues・PRs 歓迎です。大きなカスタマイズはフォークを推奨します。
 

@@ -14,9 +14,12 @@
 import re, sys
 args=sys.argv[1:]; MIN=20
 if '--min' in args: i=args.index('--min'); MIN=int(args[i+1]); del args[i:i+2]
+if args and args[0] in ('-h','--help'): print(__doc__); sys.exit(0)
+if not args: sys.exit(__doc__)
 # 末尾のレビュー追記・控えだけを外す（最初の --- で切ると、タイトル案の下に --- がある原稿は本文を一切検査しなくなる）
-APPX=re.compile(r'^\s*#+\s*.*(レビュー|懸念|チェック|完了レポート|削除候補|控え|reviewer|writer|落とした素材)',re.I)
-text='\n---\n'.join(c for c in open(args[0]).read().split('\n---\n') if not APPX.match(c.lstrip('\n')))
+APPX=re.compile(r'^\s*#+\s*.*(レビュー|懸念|チェック|完了レポート|削除候補|控え|reviewer|writer|落とした素材|引用の原文リスト)',re.I)
+src=re.split(r'^.*ここから原稿外.*$',open(args[0]).read(),maxsplit=1,flags=re.M)[0]  # 原稿外の印より下は本文ではない
+text='\n---\n'.join(c for c in src.split('\n---\n') if not APPX.match(c.lstrip('\n')))
 text=re.sub(r'<!--.*?-->','',text,flags=re.S)
 NAME=r'(氏|さん|社長|理事長|CEO|担当者)'
 bad=0

@@ -1,9 +1,10 @@
-# scripts/transcribe.py の依存
+# scripts/ の依存（transcribe.py・docx_props.py ほか）。Python 3.10 以上
 # pin 方式: 互換 pin (~=X.Y) — マイナー版は追従、メジャー版は固定
 
 anthropic~=0.96
+anyio>=4.14.2  # anthropic の依存
 boto3~=1.40
-requests>=2.32.4,<3  # 2.32.0-2.32.3 は CVE-2024-47081
-pymupdf~=1.26
+requests>=2.33,<3  # 2.32.0-2.32.3 は CVE-2024-47081（.netrc の認証情報漏れ）・2.33.0 未満は CVE-2026-25645（一時ファイルの名前が予測できる）
+pymupdf>=1.26.7,<1.27
 python-docx~=1.2
 openpyxl~=3.1

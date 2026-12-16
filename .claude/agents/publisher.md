@@ -1,0 +1,1 @@
+../../roles/publisher.md
